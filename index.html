@@ -70,27 +70,38 @@ label{font-size:.85rem;color:var(--mut)}
 <header id="hd"></header>
 <main id="app"></main>
 <div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-// ---------- Datos (se guardan en el navegador con localStorage) ----------
 const fmt=n=>n.toLocaleString('es-ES');
-let P=[
- {id:1,tipo:'venta',t:'Piso en primera línea',precio:289000,suf:'',m2:98,hab:3,ban:2,playa:50,zona:'Centro, Torre del Mar',ag:'Lucía Navas',tel:'+34 611 555 101',tags:['Terraza de 12 m²','Ascensor','Garaje','Aire acondicionado'],d:'Piso luminoso en primera línea con terraza mirando al mar. Salón amplio, cocina independiente reformada, dos baños y garaje en el mismo edificio. A un paso del paseo, restaurantes y la playa.',est:'pub',h:0,sk:['#9ed6ee','#2d7ea8']},
- {id:2,tipo:'alq',t:'Piso luminoso reformado',precio:950,suf:' / mes',m2:82,hab:2,ban:1,playa:300,zona:'Centro, Torre del Mar',ag:'Rocío Fernández',tel:'+34 611 555 102',tags:['Reformado','Amueblado','Ascensor'],d:'Alquiler de larga duración. Reformado hace dos años, muy luminoso, con cocina equipada y armarios empotrados.',est:'pub',h:1,sk:['#bfe3f2','#3c8fb5']},
- {id:3,tipo:'venta',t:'Ático con vistas al faro',precio:395000,suf:'',m2:124,hab:4,ban:3,playa:120,zona:'Paseo Marítimo',ag:'Lucía Navas',tel:'+34 611 555 101',tags:['Terraza de 40 m²','Garaje doble','Trastero'],d:'Ático de cuatro dormitorios con terraza panorámica. Cocina abierta al salón y suite principal con vestidor.',est:'pub',h:2,sk:['#f2d9b8','#2a6f94']},
- {id:4,tipo:'venta',t:'Dúplex con terraza',precio:265000,suf:'',m2:110,hab:3,ban:2,playa:200,zona:'Torre del Mar',ag:'Javier Ortega',tel:'+34 611 555 103',tags:['Terraza','Garaje'],d:'Dúplex de tres dormitorios con terraza y zona comunitaria con piscina.',est:'pend',by:'Rocío Fernández',when:'12/12/2026 09:40',h:3,sk:['#a9dcef','#357fa3']},
- {id:5,tipo:'alq',t:'Estudio junto al puerto',precio:70,suf:' / noche',m2:36,hab:1,ban:1,playa:150,zona:'Caleta de Vélez',ag:'Carmen Ruiz',tel:'+34 611 555 104',tags:['Temporada','Wifi','Aire acondicionado'],d:'Alquiler de temporada. Estudio a estrenar, a cinco minutos andando del puerto y del paseo.',est:'pend',by:'Carmen Ruiz',when:'11/12/2026 18:05',h:4,sk:['#f7e0c4','#3a86a8']}
-];
-let base={vis:11,gus:3,of:2,cie:0}; // datos de la semana anterior
-let visits=[],logs=[{t:'12/12/2026 09:40',x:'Rocío Fernández subió «Dúplex con terraza»'},{t:'11/12/2026 18:05',x:'Carmen Ruiz subió «Estudio junto al puerto»'}];
-let S={owner:false,role:'dueño',tab:'panel',day:0,hour:'11:00',corr:{},fl:'todos'};
+let P=[];
+let base={vis:11,gus:3,of:2,cie:0};
+let visits=[],logs=[];
+let S={owner:false,role:'dueño',tab:'panel',day:0,hour:'11:00',corr:{},fl:'todos',name:''};
 const PERM={dueño:['panel','agenda','inmuebles','nuevo','autorizar','informes','propietarios','registro','permisos'],secretaría:['panel','agenda','inmuebles','nuevo','propietarios'],comercial:['panel','agenda','inmuebles','nuevo']};
 const NAMES={panel:'Panel',agenda:'Agenda del equipo',inmuebles:'Inmuebles',nuevo:'Nuevo inmueble',autorizar:'Por autorizar',informes:'Informes del equipo',propietarios:'Informes a propietarios',registro:'Registro de actividad',permisos:'Permisos'};
-try{const z=JSON.parse(localStorage.getItem('bdf')||'null');if(z){P=z.P;visits=z.visits;logs=z.logs}}catch(e){}
-const save=()=>{try{localStorage.setItem('bdf',JSON.stringify({P,visits,logs}))}catch(e){}};
+const save=()=>{};
+const sb=supabase.createClient('https://vbukzgigfiodpfmyliof.supabase.co','sb_publishable_qO60ivyy8A4ywudBkBGx4g_Igt9zZFS');
+const mapP=r=>({id:r.id,tipo:r.tipo,t:r.titulo,precio:+r.precio,suf:r.suf||'',m2:r.m2,hab:r.hab,ban:r.ban,playa:r.playa,zona:r.zona,ag:r.agente,tel:r.tel,tags:r.tags||[],d:r.descripcion,est:r.estado,by:r.subido_por,when:new Date(r.creado).toLocaleString('es-ES'),h:r.h||0,sk:r.sk});
+async function loadAll(){
+ const a=await sb.from('inmuebles').select('*').order('id');
+ if(!a.error)P=a.data.map(mapP);
+ if(S.owner){
+  const v=await sb.from('visitas').select('*').order('id',{ascending:false});
+  if(!v.error)visits=v.data.map(x=>({id:x.id,p:x.inmueble,d:x.dia,h:x.hora,n:x.nombre,tl:x.tel,ag:x.agente,r:x.resultado}));
+  const l=await sb.from('actividad').select('*').order('id',{ascending:false}).limit(100);
+  if(!l.error)logs=l.data.map(x=>({t:new Date(x.creado).toLocaleString('es-ES'),x:x.texto}));
+ }
+ render();
+}
+async function enter(uid){
+ const pr=await sb.from('profiles').select('nombre,rol').eq('id',uid).single();
+ if(pr.data){S.owner=true;S.role=pr.data.rol;S.name=pr.data.nombre}
+ await loadAll();
+}
+const loginView=()=>`<section class="hero"><h1>Acceso del equipo</h1></section><div style="max-width:380px"><label for="em">Email</label><input id="em" type="email" autocomplete="username"><label for="pw">Contraseña</label><input id="pw" type="password" autocomplete="current-password"><button class="btn acc" data-a="login">Entrar</button></div>`;
 const now=()=>new Date().toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short'}).replace(',','');
 const log=x=>logs.unshift({t:now(),x});
 
-// ---------- Ilustración de cada inmueble ----------
 function art(p,w=640,h=380){
  const [s,m]=p.sk,k=p.h,floors=3+k%3,bw=70+k*6;
  let b='';
@@ -100,13 +111,11 @@ function art(p,w=640,h=380){
  return `<svg class="art" viewBox="0 0 ${w} ${h}" role="img" aria-label="Ilustración de ${p.t}"><rect width="${w}" height="${h}" fill="${s}"/><circle cx="${90+k*40}" cy="70" r="30" fill="#ffe8a3"/><rect y="215" width="${w}" height="90" fill="${m}"/><rect y="300" width="${w}" height="80" fill="#ecd9b0"/>${b}<g fill="#2f7d5b"><path d="M560 300q-10-60 20-90 8 40-20 90zM560 300q30-50 70-40-30 20-70 40z"/></g></svg>`;
 }
 
-// ---------- Utilidades ----------
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('s');clearTimeout(toast.i);toast.i=setTimeout(()=>t.classList.remove('s'),2600)}
 const route=()=>(location.hash||'#ventas').slice(1);
 const go=r=>{location.hash=r};
 const dias=()=>[...Array(6)].map((_,i)=>{const d=new Date(2026,11,13+i);return{l:d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric'}),v:d.toLocaleDateString('es-ES')}});
 
-// ---------- Vistas públicas ----------
 function head(){
  const r=route();
  document.getElementById('hd').innerHTML=`<a class="logo" href="#ventas">Brisa del Faro</a>
@@ -134,7 +143,6 @@ function ficha(id){
 }
 function simple(k){return `<section class="hero"><h1>${k==='quienes'?'Un equipo de la costa':'Hablemos'}</h1><p>${k==='quienes'?'Brisa del Faro es una inmobiliaria inventada en Torre del Mar: demo de una web y una app donde el dueño autoriza cada anuncio y recibe un resumen semanal sin tener que pedirlo.':'Calle del Faro 12, Torre del Mar · +34 952 555 000 · hola@brisadelfaro.example'}</p></section>`}
 
-// ---------- Panel del dueño ----------
 function pending(){return P.filter(p=>p.est==='pend')}
 function weekly(){
  const v=base.vis+visits.length,g=base.gus+visits.filter(x=>x.r==='gusto').length,o=base.of+visits.filter(x=>x.r==='oferta').length;
@@ -144,22 +152,22 @@ function panel(){
  const t=S.tab,n=pending().length;
  const menu=PERM[S.role].map(k=>[k,NAMES[k]]);
  let body='';
- if(t==='panel'){const w=weekly();body=`<h2>Buenos días, Antonio</h2><p class="mut">Esto es lo que mueve tu agencia ahora mismo.</p><div class="stats"><div><b>${P.filter(p=>p.est==='pub').length}</b>Anuncios publicados</div><div><b>${n}</b>Esperan tu autorización</div><div><b>${visits.length}</b>Visitas nuevas hoy</div><div><b>${w.o}</b>Ofertas esta semana</div></div>`}
+ if(t==='panel'){const w=weekly();body=`<h2>Buenos días, ${S.name}</h2><p class="mut">Esto es lo que mueve tu agencia ahora mismo.</p><div class="stats"><div><b>${P.filter(p=>p.est==='pub').length}</b>Anuncios publicados</div><div><b>${n}</b>Esperan tu autorización</div><div><b>${visits.length}</b>Visitas nuevas hoy</div><div><b>${w.o}</b>Ofertas esta semana</div></div>`}
  if(t==='agenda'){body=`<h2>Agenda del equipo</h2><p class="mut">Las visitas que piden los clientes desde la web. Marca el resultado de cada una.</p>${visits.length?visits.map((x,i)=>`<div class="row"><div class="x"><h3>${x.p}</h3><div class="mut">${x.d} a las ${x.h} · ${x.n} (${x.tl||'sin teléfono'}) · ${x.ag}</div><div class="act">${x.r?`<span class="chip">Resultado: ${x.r==='gusto'?'le gustó':x.r==='oferta'?'hizo una oferta':'no le interesó'}</span>`:`<button class="btn ghost" data-a="res" data-i="${i}" data-r="gusto">Le gustó</button><button class="btn ghost" data-a="res" data-i="${i}" data-r="oferta">Hizo oferta</button><button class="btn ghost" data-a="res" data-i="${i}" data-r="no">No le interesó</button>`}</div></div></div>`).join(''):'<p class="mut">Aún no hay visitas. Abre una ficha en la web y pide una para verla aquí.</p>'}`}
  if(t==='autorizar'){body=`<h2>Por autorizar</h2><p class="mut">Lo que ha subido o cambiado el equipo. No sale en la web hasta que lo autorices.</p>${n?pending().map(p=>`<div class="row"><div class="th">${art(p,320,190)}</div><div class="x"><h3>${p.t}</h3><div class="mut">${p.tipo==='venta'?'Venta':'Alquiler'} · ${p.zona} · ${fmt(p.precio)} €${p.suf} · ${p.ag}<br>Subido por ${p.by} el ${p.when}</div><input aria-label="Nota de corrección" placeholder="Nota de corrección (si lo devuelves)" data-a="corr" data-id="${p.id}" value="${S.corr[p.id]||''}"><div class="act"><button class="btn" data-a="auth" data-id="${p.id}">Autorizar y publicar</button><button class="btn ghost" data-a="back" data-id="${p.id}">Devolver con corrección</button></div></div></div>`).join(''):'<p>No hay nada pendiente. Cuando el equipo suba un anuncio, aparecerá aquí.</p>'}`}
  if(t==='informes'){const w=weekly();body=`<h2>Informes del equipo</h2><p class="mut">Llegan solos por email. El viernes es para ti; el lunes llega a cada uno con sus tareas.</p><div class="mail"><div class="h">Para: Antonio Molina · Llegó: viernes 11/12/2026 a las 18:00<br>Asunto: Resumen de la semana del 07/12/2026</div><div class="c"><h3>Así ha ido la semana</h3><div class="stats"><div><b>${w.v}</b>Visitas</div><div><b>${w.g}</b>Les gustó</div><div><b>${w.o}</b>Ofertas</div><div><b>${w.c}</b>Reservas y cierres</div></div><p class="mut">Pendiente para el lunes: ${n} anuncio(s) por autorizar y ${visits.filter(x=>!x.r).length} visita(s) sin resultado.</p></div></div>`}
- if(t==='inmuebles'){body=`<h2>Inmuebles</h2><p class="mut">Todo lo que gestiona la agencia y en qué estado está.</p>${P.map(p=>`<div class="row"><div class="th">${art(p,320,190)}</div><div class="x"><h3>${p.t}</h3><div class="mut">${p.tipo==='venta'?'Venta':'Alquiler'} · ${fmt(p.precio)} €${p.suf} · ${p.ag}</div><div class="act"><span class="chip">${{pub:'Publicado',pend:'Pendiente de autorizar',ret:'Retirado'}[p.est]}</span>${S.role==='dueño'&&p.est!=='pend'?`<button class="btn ghost" data-a="tog" data-id="${p.id}">${p.est==='pub'?'Retirar de la web':'Volver a publicar'}</button>`:''}</div></div></div>`).join('')}`}
+ if(t==='inmuebles'){body=`<h2>Inmuebles</h2><p class="mut">Todo lo que gestiona la agencia y en qué estado está.</p>${P.map(p=>`<div class="row"><div class="th">${art(p,320,190)}</div><div class="x"><h3>${p.t}</h3><div class="mut">${p.tipo==='venta'?'Venta':'Alquiler'} · ${fmt(p.precio)} €${p.suf} · ${p.ag}</div><div class="act"><span class="chip">${{pub:'Publicado',pend:'Pendiente de autorizar',ret:'Retirado',dev:'Devuelto con corrección'}[p.est]}</span>${S.role==='dueño'&&p.est!=='pend'?`<button class="btn ghost" data-a="tog" data-id="${p.id}">${p.est==='pub'?'Retirar de la web':'Volver a publicar'}</button>`:''}</div></div></div>`).join('')}`}
  if(t==='nuevo'){body=`<h2>Nuevo inmueble</h2><p class="mut">${S.role==='dueño'?'Se publica al guardar.':'Queda pendiente: el dueño debe autorizarlo antes de salir en la web.'}</p><div style="max-width:520px"><label for="f1">Título</label><input id="f1"><label for="f2">Tipo</label><select id="f2"><option value="venta">Venta</option><option value="alq">Alquiler de larga duración</option><option value="temp">Alquiler de temporada</option></select><label for="f3">Precio (€)</label><input id="f3" type="number" min="1"><label for="f4">Superficie (m²)</label><input id="f4" type="number" min="1"><label for="f5">Habitaciones</label><input id="f5" type="number" min="0"><label for="f6">Baños</label><input id="f6" type="number" min="0"><label for="f9">A la playa (m)</label><input id="f9" type="number" min="0"><label for="f7">Zona</label><input id="f7"><label for="f8">Descripción</label><input id="f8"><button class="btn acc" data-a="nuevo">Guardar inmueble</button></div>`}
  if(t==='propietarios'){body=`<h2>Informes a propietarios</h2><p class="mut">Cada propietario recibe cómo va su inmueble. Revisa los datos y envíalo.</p>${P.filter(p=>p.est==='pub').map(p=>{const vs=visits.filter(v=>v.p===p.t);return `<div class="row"><div class="x"><h3>${p.t}</h3><div class="mut">${vs.length} visita(s) · ${vs.filter(v=>v.r==='gusto').length} le gustó · ${vs.filter(v=>v.r==='oferta').length} oferta(s)</div><div class="act"><button class="btn ghost" data-a="rep" data-id="${p.id}">Enviar informe al propietario</button></div></div></div>`}).join('')}`}
- if(t==='permisos'){body=`<h2>Permisos</h2><p class="mut">Qué puede ver y hacer cada rol. Cambia de rol con «Ver como» en el menú.</p><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th align="left" style="padding:8px">Sección</th>${Object.keys(PERM).map(r=>`<th style="padding:8px">${r}</th>`).join('')}</tr>${Object.keys(NAMES).map(k=>`<tr style="border-top:1px solid var(--line)"><td style="padding:8px">${NAMES[k]}</td>${Object.keys(PERM).map(r=>`<td align="center" style="padding:8px">${PERM[r].includes(k)?'Sí':'No'}</td>`).join('')}</tr>`).join('')}</table></div>`}
+ if(t==='permisos'){body=`<h2>Permisos</h2><p class="mut">Qué puede ver y hacer cada rol. El rol de cada persona se asigna en la tabla profiles de Supabase.</p><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%"><tr><th align="left" style="padding:8px">Sección</th>${Object.keys(PERM).map(r=>`<th style="padding:8px">${r}</th>`).join('')}</tr>${Object.keys(NAMES).map(k=>`<tr style="border-top:1px solid var(--line)"><td style="padding:8px">${NAMES[k]}</td>${Object.keys(PERM).map(r=>`<td align="center" style="padding:8px">${PERM[r].includes(k)?'Sí':'No'}</td>`).join('')}</tr>`).join('')}</table></div>`}
  if(t==='registro'){body=`<h2>Registro de actividad</h2><p class="mut">Quién hizo qué y cuándo.</p><ul class="log">${logs.map(l=>`<li><span class="mut">${l.t}</span> · ${l.x}</li>`).join('')}</ul>`}
- return `<div class="app"><nav class="menu" aria-label="Panel del dueño">${menu.map(([k,l])=>`<button data-a="tab" data-t="${k}" class="${t===k?'on':''}">${l}${k==='autorizar'&&n?`<span class="n">${n}</span>`:''}</button>`).join('')}<select data-a="role" aria-label="Ver como" style="width:auto;margin:8px 0">${Object.keys(PERM).map(r=>`<option value="${r}" ${S.role===r?'selected':''}>Ver como ${r}</option>`).join('')}</select><button data-a="exit">Salir</button></nav><section>${body}<p class="note">Demo: los cambios se guardan en este navegador.</p></section></div>`;
+ return `<div class="app"><nav class="menu" aria-label="Panel del dueño">${menu.map(([k,l])=>`<button data-a="tab" data-t="${k}" class="${t===k?'on':''}">${l}${k==='autorizar'&&n?`<span class="n">${n}</span>`:''}</button>`).join('')}<button data-a="exit">Salir</button></nav><section>${body}<p class="note">Los datos se guardan en Supabase y los ve todo el equipo.</p></section></div>`;
 }
 
-// ---------- Render ----------
 function render(){
  save();head();const r=route(),a=document.getElementById('app');
  if(r==='panel')a.innerHTML=S.owner?panel():'<p>Entra como dueño para ver el panel.</p>';
+ else if(r==='login')a.innerHTML=loginView();
  else if(r.startsWith('piso-'))a.innerHTML=ficha(r.slice(5));
  else if(r==='alquileres')a.innerHTML=list('alq');
  else if(r==='quienes'||r==='contacto')a.innerHTML=simple(r);
@@ -167,38 +175,49 @@ function render(){
 }
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 
-// ---------- Acciones ----------
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
  const el=e.target.closest('[data-a]');if(!el)return;const a=el.dataset.a,id=+el.dataset.id;
+ const lg=x=>sb.from('actividad').insert({texto:x});
+ const fail=r=>{if(r&&r.error){toast('No se pudo guardar: '+r.error.message);return true}return false};
  if(a==='open')go('piso-'+id);
  if(a==='fl'){S.fl=el.dataset.v;render()}
- if(a==='tog'){const p=P.find(x=>x.id===id);p.est=p.est==='pub'?'ret':'pub';log(`${p.est==='pub'?'Publicado de nuevo':'Retirado de la web'}: «${p.t}»`);render()}
- if(a==='rep'){const p=P.find(x=>x.id===id);log(`Informe enviado al propietario de «${p.t}»`);toast('Informe marcado como enviado (simulación)')}
- if(a==='nuevo'){const g=k=>document.getElementById(k).value.trim(),ty=g('f2'),pr=+g('f3');
-  if(!g('f1')||!pr){toast('Completa el título y el precio');return}
-  const who={dueño:'Antonio Molina',secretaría:'Rocío Fernández',comercial:'Javier Ortega'}[S.role],nid=Math.max(...P.map(x=>x.id))+1;
-  P.push({id:nid,tipo:ty==='venta'?'venta':'alq',t:g('f1'),precio:pr,suf:ty==='venta'?'':ty==='temp'?' / noche':' / mes',m2:+g('f4')||0,hab:+g('f5')||0,ban:+g('f6')||0,playa:+g('f9')||0,zona:g('f7')||'Torre del Mar',ag:who,tel:'+34 611 555 100',tags:ty==='temp'?['Temporada']:[],d:g('f8')||'Sin descripción todavía.',est:S.role==='dueño'?'pub':'pend',by:who,when:now(),h:nid,sk:['#a9dcef','#357fa3']});
-  log(`${who} subió «${g('f1')}»`);toast(S.role==='dueño'?'Publicado en la web':'Enviado al dueño para autorizar');S.tab=S.role==='dueño'?'inmuebles':'panel';render()}
- if(a==='owner'){S.owner=true;go('panel');render()}
- if(a==='exit'){S.owner=false;go('ventas')}
+ if(a==='owner')go(S.owner?'panel':'login');
+ if(a==='login'){const r=await sb.auth.signInWithPassword({email:document.getElementById('em').value.trim(),password:document.getElementById('pw').value});
+  if(fail(r))return;S.tab='panel';await enter(r.data.user.id);go('panel')}
+ if(a==='exit'){await sb.auth.signOut();S.owner=false;S.role='dueño';visits=[];logs=[];go('ventas');await loadAll()}
  if(a==='tab'){S.tab=el.dataset.t;render()}
  if(a==='day'){S.day=+el.dataset.i;render()}
  if(a==='book'){
   const nm=document.getElementById('nm').value.trim(),tl=document.getElementById('tl').value.trim();
   if(!nm){toast('Escribe tu nombre para pedir la visita');document.getElementById('nm').focus();return}
   const p=P.find(x=>x.id===id),d=dias()[S.day].v;
-  visits.unshift({p:p.t,d,h:S.hour,n:nm,tl,ag:p.ag});log(`Visita pedida por ${nm} para «${p.t}» el ${d} a las ${S.hour}`);
-  toast(`Visita pedida: ${d} a las ${S.hour}. ${p.ag} te confirmará.`);render()}
- if(a==='res'){const v=visits[+el.dataset.i];v.r=el.dataset.r;log(`Resultado de visita en «${v.p}»: ${el.dataset.r}`);render()}
- if(a==='auth'){const p=P.find(x=>x.id===id);p.est='pub';log(`Antonio Molina autorizó «${p.t}»`);toast('Publicado en la web');render()}
+  if(fail(await sb.from('visitas').insert({inmueble_id:id,inmueble:p.t,dia:d,hora:S.hour,nombre:nm,tel:tl,agente:p.ag})))return;
+  toast(`Visita pedida: ${d} a las ${S.hour}. ${p.ag} te confirmará.`);if(S.owner)await loadAll()}
+ if(a==='res'){const v=visits[+el.dataset.i];
+  if(fail(await sb.from('visitas').update({resultado:el.dataset.r}).eq('id',v.id)))return;
+  await lg(`Resultado de visita en «${v.p}»: ${el.dataset.r}`);await loadAll()}
+ if(a==='auth'){const p=P.find(x=>x.id===id);
+  if(fail(await sb.from('inmuebles').update({estado:'pub'}).eq('id',id)))return;
+  await lg(`${S.name} autorizó «${p.t}»`);toast('Publicado en la web');await loadAll()}
  if(a==='back'){const p=P.find(x=>x.id===id),nt=S.corr[id];
   if(!nt){toast('Escribe qué hay que corregir antes de devolverlo');return}
-  log(`Antonio Molina devolvió «${p.t}»: ${nt}`);P=P.filter(x=>x.id!==id);toast('Devuelto al equipo con tu nota');render()}
+  if(fail(await sb.from('inmuebles').update({estado:'dev',nota:nt}).eq('id',id)))return;
+  await lg(`${S.name} devolvió «${p.t}»: ${nt}`);toast('Devuelto al equipo con tu nota');await loadAll()}
+ if(a==='tog'){const p=P.find(x=>x.id===id),ne=p.est==='pub'?'ret':'pub';
+  if(fail(await sb.from('inmuebles').update({estado:ne}).eq('id',id)))return;
+  await lg(`${ne==='pub'?'Publicado de nuevo':'Retirado de la web'}: «${p.t}»`);await loadAll()}
+ if(a==='rep'){const p=P.find(x=>x.id===id);await lg(`Informe enviado al propietario de «${p.t}»`);toast('Informe marcado como enviado (simulación)');await loadAll()}
+ if(a==='nuevo'){const g=k=>document.getElementById(k).value.trim(),ty=g('f2'),pr=+g('f3');
+  if(!g('f1')||!pr){toast('Completa el título y el precio');return}
+  const row={tipo:ty==='venta'?'venta':'alq',titulo:g('f1'),precio:pr,suf:ty==='venta'?'':ty==='temp'?' / noche':' / mes',m2:+g('f4')||0,hab:+g('f5')||0,ban:+g('f6')||0,playa:+g('f9')||0,zona:g('f7')||'Torre del Mar',agente:S.name,tel:'+34 611 555 100',tags:ty==='temp'?['Temporada']:[],descripcion:g('f8')||'Sin descripción todavía.',estado:S.role==='dueño'?'pub':'pend',subido_por:S.name,h:Math.floor(Math.random()*5)};
+  if(fail(await sb.from('inmuebles').insert(row)))return;
+  await lg(`${S.name} subió «${row.titulo}»`);toast(S.role==='dueño'?'Publicado en la web':'Enviado al dueño para autorizar');
+  S.tab=S.role==='dueño'?'inmuebles':'panel';await loadAll()}
 });
 document.addEventListener('input',e=>{if(e.target.dataset.a==='corr')S.corr[e.target.dataset.id]=e.target.value});
-document.addEventListener('change',e=>{if(e.target.dataset.a==='hour')S.hour=e.target.value;if(e.target.dataset.a==='role'){S.role=e.target.value;if(!PERM[S.role].includes(S.tab))S.tab='panel';render()}});
+document.addEventListener('change',e=>{if(e.target.dataset.a==='hour')S.hour=e.target.value});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.a==='open')go('piso-'+e.target.dataset.id)});
-render();
+sb.auth.getSession().then(async({data})=>{if(data.session)await enter(data.session.user.id);else await loadAll()});
 </script>
 </body>
 </html>
