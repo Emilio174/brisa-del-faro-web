@@ -76,7 +76,7 @@ const fmt=n=>n.toLocaleString('es-ES');
 let P=[];
 let base={vis:11,gus:3,of:2,cie:0};
 let visits=[],logs=[];
-let S={owner:false,role:'dueño',tab:'panel',day:0,hour:'11:00',corr:{},fl:'todos',name:''};
+let S={owner:false,role:'dueño',tab:'panel',day:'2027-01-01',hour:'11:00',occupied:[],corr:{},fl:'todos',name:''};
 const PERM={dueño:['panel','agenda','inmuebles','nuevo','autorizar','informes','propietarios','registro','permisos'],secretaría:['panel','agenda','inmuebles','nuevo','propietarios'],comercial:['panel','agenda','inmuebles','nuevo']};
 const NAMES={panel:'Panel',agenda:'Agenda del equipo',inmuebles:'Inmuebles',nuevo:'Nuevo inmueble',autorizar:'Por autorizar',informes:'Informes del equipo',propietarios:'Informes a propietarios',registro:'Registro de actividad',permisos:'Permisos'};
 const save=()=>{};
@@ -114,7 +114,21 @@ function art(p,w=640,h=380){
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('s');clearTimeout(toast.i);toast.i=setTimeout(()=>t.classList.remove('s'),2600)}
 const route=()=>(location.hash||'#ventas').slice(1);
 const go=r=>{location.hash=r};
-const dias=()=>[...Array(6)].map((_,i)=>{const d=new Date(2026,11,13+i);return{l:d.toLocaleDateString('es-ES',{weekday:'short',day:'numeric'}),v:d.toLocaleDateString('es-ES')}});
+const HORAS=['10:00','11:00','12:00','13:00','17:00','18:00','19:00'];
+const fechaLegible=iso=>{const [y,m,d]=iso.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'})};
+const fechaPermitida=iso=>iso>='2027-01-01'&&iso<='2027-01-31';
+async function refreshAvailability(id){
+ const p=P.find(x=>String(x.id)===String(id));if(!p)return;
+ const q=await sb.rpc('horarios_ocupados',{p_dia:S.day,p_agente:p.ag});
+ const msg=document.getElementById('availability-msg');const btn=document.querySelector('[data-a="book"]');
+ if(q.error){console.error('No se pudo consultar la disponibilidad',q.error);if(msg)msg.textContent='No se pudo consultar la disponibilidad. Vuelve a intentarlo.';if(btn)btn.disabled=true;return}
+ S.occupied=q.data.map(x=>x.hora);
+ const sel=document.getElementById('hr');
+ if(sel){if(S.occupied.includes(S.hour)){S.hour=HORAS.find(h=>!S.occupied.includes(h))||''}
+  sel.innerHTML=HORAS.map(h=>`<option value="${h}" ${S.hour===h?'selected':''} ${S.occupied.includes(h)?'disabled':''}>${h}${S.occupied.includes(h)?' — Ocupada':''}</option>`).join('');}
+ if(msg)msg.textContent=S.occupied.length>=HORAS.length?'No quedan horarios libres para este día. Elige otra fecha.':S.occupied.length?'Algunos horarios ya están ocupados. Puedes elegir otro horario.':'Horarios disponibles para este día.';
+ if(btn)btn.disabled=S.occupied.length>=HORAS.length;
+}
 
 function head(){
  const r=route();
@@ -129,15 +143,14 @@ function list(tipo){
 }
 function ficha(id){
  const p=P.find(x=>x.id==id&&x.est==='pub'); if(!p)return `<p>Este anuncio no está disponible. <a href="#ventas">Volver a ventas</a></p>`;
- const ds=dias();
  return `<a href="#${p.tipo==='venta'?'ventas':'alquileres'}">← Volver</a>
  <div style="margin:14px 0;border-radius:14px;overflow:hidden">${art(p)}</div>
  <h1>${p.t}</h1><div class="mut">${p.zona}</div><div class="price" style="font-size:2rem">${fmt(p.precio)} €${p.suf}</div>
  <div class="facts"><div><span class="mut">Superficie</span><b>${p.m2} m²</b></div><div><span class="mut">Habitaciones</span><b>${p.hab}</b></div><div><span class="mut">Baños</span><b>${p.ban}</b></div><div><span class="mut">A la playa</span><b>${p.playa} m</b></div></div>
  <div class="two"><div><h2>Sobre la vivienda</h2><p>${p.d}</p><div class="tabs" style="margin-top:8px">${p.tags.map(t=>`<span class="chip">${t}</span>`).join('')}</div></div>
  <aside class="side"><h3>Agenda una visita</h3><div class="mut">${p.ag} · ${p.tel}</div>
- <label>Día</label><div class="days">${ds.map((d,i)=>`<button data-a="day" data-i="${i}" class="${S.day===i?'on':''}">${d.l}</button>`).join('')}</div>
- <label for="hr">Hora</label><select id="hr" data-a="hour">${['10:00','11:00','12:00','13:00','17:00','18:00','19:00'].map(h=>`<option ${S.hour===h?'selected':''}>${h}</option>`).join('')}</select>
+ <label for="visit-date">Fecha de la visita (1–31 de enero de 2027)</label><input id="visit-date" type="date" min="2027-01-01" max="2027-01-31" value="${S.day}" data-a="date">
+ <label for="hr">Hora</label><select id="hr" data-a="hour">${HORAS.map(h=>`<option value="${h}" ${S.hour===h?'selected':''} ${S.occupied.includes(h)?'disabled':''}>${h}${S.occupied.includes(h)?' — Ocupada':''}</option>`).join('')}</select><p id="availability-msg" class="mut" role="status">Consulta de disponibilidad…</p>
  <label for="nm">Tu nombre</label><input id="nm" autocomplete="name"><label for="tl">Teléfono</label><input id="tl" type="tel" autocomplete="tel">
  <button class="btn acc" data-a="book" data-id="${p.id}" style="width:100%">Pedir visita</button></aside></div>`;
 }
@@ -168,7 +181,7 @@ function render(){
  save();head();const r=route(),a=document.getElementById('app');
  if(r==='panel')a.innerHTML=S.owner?panel():'<p>Entra como dueño para ver el panel.</p>';
  else if(r==='login')a.innerHTML=loginView();
- else if(r.startsWith('piso-'))a.innerHTML=ficha(r.slice(5));
+ else if(r.startsWith('piso-')){a.innerHTML=ficha(r.slice(5));refreshAvailability(r.slice(5))}
  else if(r==='alquileres')a.innerHTML=list('alq');
  else if(r==='quienes'||r==='contacto')a.innerHTML=simple(r);
  else a.innerHTML=list('venta');
@@ -186,13 +199,18 @@ document.addEventListener('click',async e=>{
   if(fail(r))return;S.tab='panel';await enter(r.data.user.id);go('panel')}
  if(a==='exit'){await sb.auth.signOut();S.owner=false;S.role='dueño';visits=[];logs=[];go('ventas');await loadAll()}
  if(a==='tab'){S.tab=el.dataset.t;render()}
- if(a==='day'){S.day=+el.dataset.i;render()}
  if(a==='book'){
   const nm=document.getElementById('nm').value.trim(),tl=document.getElementById('tl').value.trim();
   if(!nm){toast('Escribe tu nombre para pedir la visita');document.getElementById('nm').focus();return}
-  const p=P.find(x=>x.id===id),d=dias()[S.day].v;
-  if(fail(await sb.from('visitas').insert({inmueble_id:id,inmueble:p.t,dia:d,hora:S.hour,nombre:nm,tel:tl,agente:p.ag})))return;
-  toast(`Visita pedida: ${d} a las ${S.hour}. ${p.ag} te confirmará.`);if(S.owner)await loadAll()}
+  if(!fechaPermitida(S.day)){toast('Elige una fecha entre el 1 y el 31 de enero de 2027');return}
+  const p=P.find(x=>x.id===id);if(!p)return;
+  if(S.occupied.includes(S.hour)){toast('Ese horario ya está ocupado. Elige otro horario.');await refreshAvailability(id);return}
+  const check=await sb.rpc('horarios_ocupados',{p_dia:S.day,p_agente:p.ag});
+  if(check.error){toast('No se pudo comprobar la disponibilidad. Inténtalo de nuevo.');return}
+  if(check.data.some(x=>x.hora===S.hour)){S.occupied.push(S.hour);toast('Ese horario ya está ocupado. Elige otro horario.');await refreshAvailability(id);return}
+  const result=await sb.from('visitas').insert({inmueble_id:id,inmueble:p.t,dia:S.day,hora:S.hour,nombre:nm,tel:tl,agente:p.ag});
+  if(result.error){if(result.error.code==='23505'){toast('Ese horario acaba de ocuparse. Elige otro horario.');await refreshAvailability(id);return}fail(result);return}
+  toast(`Solicitud enviada: ${fechaLegible(S.day)} a las ${S.hour}. ${p.ag} te confirmará.`);await refreshAvailability(id);if(S.owner)await loadAll()}
  if(a==='res'){const v=visits[+el.dataset.i];
   if(fail(await sb.from('visitas').update({resultado:el.dataset.r}).eq('id',v.id)))return;
   await lg(`Resultado de visita en «${v.p}»: ${el.dataset.r}`);await loadAll()}
@@ -215,7 +233,7 @@ document.addEventListener('click',async e=>{
   S.tab=S.role==='dueño'?'inmuebles':'panel';await loadAll()}
 });
 document.addEventListener('input',e=>{if(e.target.dataset.a==='corr')S.corr[e.target.dataset.id]=e.target.value});
-document.addEventListener('change',e=>{if(e.target.dataset.a==='hour')S.hour=e.target.value});
+document.addEventListener('change',async e=>{if(e.target.dataset.a==='hour')S.hour=e.target.value;if(e.target.dataset.a==='date'){if(!fechaPermitida(e.target.value)){toast('Elige una fecha entre el 1 y el 31 de enero de 2027');e.target.value=S.day;return}S.day=e.target.value;S.occupied=[];await refreshAvailability(route().slice(5))}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.a==='open')go('piso-'+e.target.dataset.id)});
 sb.auth.getSession().then(async({data})=>{if(data.session)await enter(data.session.user.id);else await loadAll()});
 </script>
