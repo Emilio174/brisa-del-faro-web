@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<title>Brisa del Faro · Inmobiliaria en Torre del Mar</title>
+<title>Costa del Mediterráneo · Inmobiliaria en Torre del Mar</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -132,7 +132,7 @@ async function refreshAvailability(id){
 
 function head(){
  const r=route();
- document.getElementById('hd').innerHTML=`<a class="logo" href="#ventas">Brisa del Faro</a>
+ document.getElementById('hd').innerHTML=`<a class="logo" href="#ventas">Costa del Mediterráneo</a>
  ${[['ventas','Ventas'],['alquileres','Alquileres'],['quienes','Quiénes somos'],['contacto','Contacto']].map(([k,l])=>`<a class="n ${r===k?'on':''}" href="#${k}">${l}</a>`).join('')}
  <button class="btn" data-a="owner">${S.owner?'Ir a mi panel':'Soy el dueño'}</button>`;
 }
@@ -154,7 +154,7 @@ function ficha(id){
  <label for="nm">Tu nombre</label><input id="nm" autocomplete="name"><label for="tl">Teléfono</label><input id="tl" type="tel" autocomplete="tel">
  <button class="btn acc" data-a="book" data-id="${p.id}" style="width:100%">Pedir visita</button></aside></div>`;
 }
-function simple(k){return `<section class="hero"><h1>${k==='quienes'?'Un equipo de la costa':'Hablemos'}</h1><p>${k==='quienes'?'Brisa del Faro es una inmobiliaria inventada en Torre del Mar: demo de una web y una app donde el dueño autoriza cada anuncio y recibe un resumen semanal sin tener que pedirlo.':'Calle del Faro 12, Torre del Mar · +34 952 555 000 · hola@brisadelfaro.example'}</p></section>`}
+function simple(k){return `<section class="hero"><h1>${k==='quienes'?'Un equipo de la costa':'Hablemos'}</h1><p>${k==='quienes'?'Costa del Mediterráneo es una inmobiliaria inventada en Torre del Mar: demo de una web y una app donde el dueño autoriza cada anuncio y recibe un resumen semanal sin tener que pedirlo.':'Calle del Faro 12, Torre del Mar · +34 952 555 000 · hola@brisadelfaro.example'}</p></section>`}
 
 function pending(){return P.filter(p=>p.est==='pend')}
 function weekly(){
